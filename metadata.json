@@ -1,0 +1,6 @@
+{
+  "name": "PY Fare Calculator",
+  "description": "Sample teaching fare calculator for the Putrajaya Line using Kotlin, Jetpack Compose, Room, and MVVM (not official fares).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
