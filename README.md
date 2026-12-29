@@ -94,6 +94,9 @@ Run the local JUnit unit tests (including normal, reversed, same-station, unknow
 
 ## CI / CD (GitHub Actions) & Release APK
 
+Workflows use the latest Node 24–compatible major action versions:
+`actions/checkout@v7`, `actions/setup-java@v6`, `android-actions/setup-android@v4`, `gradle/actions/setup-gradle@v6`, `actions/upload-artifact@v6`, and `softprops/action-gh-release@v3`.
+
 ### `release/` Folder
 
 - `release/py-fare-calculator-debug.apk` — Pre-built installable APK containing **sample teaching data only** (not official fares).
@@ -105,7 +108,7 @@ Run the local JUnit unit tests (including normal, reversed, same-station, unknow
 Runs automatically on pushes and pull requests to `main`/`master` (plus manual dispatch):
 
 1. Cancels superseded runs on the same branch/PR.
-2. Sets up JDK 21 (Temurin), Android SDK, and Gradle caching.
+2. Sets up JDK 21 (Temurin) with problem matcher enabled, Android SDK, and Gradle caching.
 3. Prepares `debug.keystore` from `debug.keystore.base64` (with a `keytool` fallback).
 4. Runs `./gradlew :app:testDebugUnitTest` and uploads test reports as an artifact.
 5. Runs `./gradlew :app:lintDebug` and uploads the HTML lint report.
