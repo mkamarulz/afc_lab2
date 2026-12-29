@@ -92,12 +92,33 @@ Run the local JUnit unit tests (including normal, reversed, same-station, unknow
 ./gradlew :app:testDebugUnitTest
 ```
 
-## GitHub Actions & Release APK
+## CI / CD (GitHub Actions) & Release APK
 
-- **Pre-built APK:** `release/py-fare-calculator-debug.apk` is included in the `release/` folder for direct download or GitHub distribution. (Contains sample teaching data only, not official fares.)
-- **CI Workflow:** `.github/workflows/android-ci.yml` runs on pushes/PRs to `main`/`master`, version tags (`v*`), and manual dispatch:
-  1. Sets up JDK 21, Android SDK, and Gradle caching.
-  2. Prepares `debug.keystore` from `debug.keystore.base64` (or generates a fallback debug keystore).
-  3. Runs `./gradlew :app:testDebugUnitTest` and `./gradlew :app:assembleDebug`.
-  4. Copies the built APK to `release/py-fare-calculator-debug.apk` and uploads it as a GitHub Actions artifact (`py-fare-calculator-apk`).
-  5. On `v*` tag pushes, optionally builds a signed release APK if repository secrets (`RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) are configured, then publishes a GitHub Release with `release/*.apk`.
+### `release/` Folder
+
+- `release/py-fare-calculator-debug.apk` — Pre-built installable APK containing **sample teaching data only** (not official fares).
+- `release/checksums.sha256` — SHA-256 digest for verifying APK integrity (`sha256sum -c checksums.sha256`).
+- `release/README.md` — Distribution and install notes.
+
+### Continuous Integration — `.github/workflows/ci.yml`
+
+Runs automatically on pushes and pull requests to `main`/`master` (plus manual dispatch):
+
+1. Cancels superseded runs on the same branch/PR.
+2. Sets up JDK 21 (Temurin), Android SDK, and Gradle caching.
+3. Prepares `debug.keystore` from `debug.keystore.base64` (with a `keytool` fallback).
+4. Runs `./gradlew :app:testDebugUnitTest` and uploads test reports as an artifact.
+5. Runs `./gradlew :app:lintDebug` and uploads the HTML lint report.
+6. Builds the debug APK (`:app:assembleDebug`), verifies its ZIP integrity, generates `checksums.sha256`, and uploads `py-fare-calculator-debug-apk`.
+
+### Continuous Delivery — `.github/workflows/cd.yml`
+
+Runs on version tag pushes (`v*`) or manually via **Actions → Android CD Release → Run workflow**:
+
+1. Runs the JUnit unit test suite as a quality gate.
+2. Builds `release/py-fare-calculator-debug.apk`.
+3. If all three signing secrets are configured in **Settings → Secrets and variables → Actions**, also decodes the upload keystore and builds a signed `release/py-fare-calculator-release.apk`:
+   - `RELEASE_KEYSTORE_BASE64` — Base64-encoded `.jks` upload keystore
+   - `STORE_PASSWORD` — Keystore password
+   - `KEY_PASSWORD` — Key password (alias: `upload`)
+4. Generates `release/checksums.sha256` for all APKs, uploads the release bundle artifact, and publishes a **GitHub Release** attaching the APK(s) and checksum file with auto-generated release notes.

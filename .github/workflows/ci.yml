@@ -1,24 +1,26 @@
-name: Android CI & Release
+name: Android CI
 
 on:
   push:
     branches:
       - main
       - master
-    tags:
-      - "v*"
   pull_request:
     branches:
       - main
       - master
   workflow_dispatch:
 
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-test:
-    name: Build, Test & Package APK
+  test-and-build:
+    name: Test, Lint & Build Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -56,47 +58,48 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Run unit tests
+      - name: Run JUnit unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+
+      - name: Run Android Lint
+        continue-on-error: true
+        run: ./gradlew :app:lintDebug --stacktrace
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Prepare release folder with APK
+      - name: Stage APK and checksum in release folder
         run: |
           mkdir -p release
           cp app/build/outputs/apk/debug/app-debug.apk release/py-fare-calculator-debug.apk
+          unzip -t release/py-fare-calculator-debug.apk > /dev/null
+          (cd release && sha256sum py-fare-calculator-debug.apk > checksums.sha256)
           ls -lh release/
+          cat release/checksums.sha256
 
-      - name: Build signed release APK (when secrets are configured on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "RELEASE_KEYSTORE_BASE64 secret not set; skipping signed release APK build."
-            exit 0
-          fi
-          echo "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
-          export KEYSTORE_PATH="$PWD/my-upload-key.jks"
-          ./gradlew :app:assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk release/py-fare-calculator-release.apk
-          rm -f my-upload-key.jks
-          ls -lh release/
-
-      - name: Upload APK artifacts
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: py-fare-calculator-apk
-          path: release/*.apk
+          name: py-fare-calculator-debug-apk
+          path: |
+            release/py-fare-calculator-debug.apk
+            release/checksums.sha256
           if-no-files-found: error
-
-      - name: Publish GitHub Release on version tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: |
-            release/*.apk
